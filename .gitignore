@@ -9,8 +9,15 @@ lerna-debug.log*
 
 node_modules
 dist
+dist-pages
+.env
+.env.*
+!.env.example
 dist-ssr
 *.local
+test-results
+playwright-report
+.cache
 
 # Editor directories and files
 .vscode/*
