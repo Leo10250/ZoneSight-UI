@@ -42,6 +42,8 @@ async function serve(page: Page) {
 }
 async function intercept(page: Page) {
   const errors = await serve(page);
+  let recording = false;
+  const recordingActions: string[] = [];
   await page.route("http://localhost:8000/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/session")
@@ -58,12 +60,21 @@ async function intercept(page: Page) {
             id: fixture.camera_id,
             name: "Camera 1",
             device: "cpu",
-            recording: false,
+            recording,
             occupancy: 1,
             alerts: [],
           },
         ],
       });
+    if (path === "/recordings/start" || path === "/recordings/stop") {
+      expect(route.request().method()).toBe("POST");
+      recordingActions.push(path);
+      recording = path === "/recordings/start";
+      return route.fulfill({
+        headers,
+        json: { started: recording ? fixture.ts : null },
+      });
+    }
     if (path === "/zones") return route.fulfill({ headers, json: zones });
     if (path === "/events")
       return route.fulfill({ headers, json: fixture.recent_events });
@@ -78,13 +89,25 @@ async function intercept(page: Page) {
     return route.abort();
   });
   let publish: (v: unknown) => void = () => {};
+  let disconnect: () => Promise<void>;
+  let offline = false;
   await page.routeWebSocket("ws://localhost:8000/**", (ws) => {
+    if (offline) return ws.close();
+    disconnect = () => {
+      offline = true;
+      return ws.close();
+    };
     publish = (v) => ws.send(JSON.stringify(v));
     publish(fixture);
   });
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Edit zones" })).toBeEnabled();
-  return { send: (v: unknown) => publish(v), errors };
+  return {
+    send: (v: unknown) => publish(v),
+    disconnect: () => disconnect(),
+    recordingActions,
+    errors,
+  };
 }
 
 for (const version of [undefined, 2]) {
@@ -283,6 +306,28 @@ test("shows live counts, unknown on a frozen feed and real event times", async (
   expect(errors).toEqual([]);
 });
 
+test("stops an active recording over HTTP after the live socket disconnects", async ({
+  page,
+}) => {
+  const { send, disconnect, recordingActions, errors } = await intercept(page);
+  const record = page.getByRole("button", { name: "Record", exact: true });
+  const stop = page.getByRole("button", { name: "Stop recording" });
+  const pause = page.getByRole("button", { name: /Pause camera/ });
+  await record.click();
+  await expect.poll(() => recordingActions.length).toBe(1);
+  send({ ...fixture, recording_since: fixture.ts });
+  await expect(stop).toBeEnabled();
+  await expect(pause).toBeDisabled();
+  await disconnect();
+  await expect(page.locator(".status")).toHaveText("Disconnected");
+  await expect(stop).toBeEnabled();
+  await stop.click();
+  await expect(record).toBeDisabled();
+  await expect(pause).toBeEnabled();
+  expect(recordingActions).toEqual(["/recordings/start", "/recordings/stop"]);
+  expect(errors).toEqual([]);
+});
+
 test("edit, undo, retry a failed save without losing edits", async ({
   page,
 }) => {
@@ -317,6 +362,34 @@ test("edit, undo, retry a failed save without losing edits", async ({
   await editor.getByRole("button", { name: "Save changes" }).click();
   await expect(editor).not.toBeVisible();
   await expect(page.locator(".zone-list")).toContainText("Entrance");
+  expect(errors).toEqual([]);
+});
+
+test("a stalled zone save releases the editor and keeps the draft and version", async ({
+  page,
+}) => {
+  const { errors } = await intercept(page);
+  let writes = 0;
+  await page.route("**/zones", (route) => {
+    if (route.request().method() !== "PUT") return route.fallback();
+    expect(route.request().headers()["if-match"]).toBe('"v1"');
+    // Keep the first request open until the browser aborts it.
+    if (++writes === 1) return;
+    return route.fulfill({ headers, json: route.request().postDataJSON() });
+  });
+  await page.getByRole("button", { name: "Edit zones" }).click();
+  const editor = page.getByRole("dialog");
+  const save = editor.getByRole("button", { name: "Save changes" });
+  await editor.getByLabel("Zone name").fill("Doorway");
+  await save.click();
+  await expect(editor.getByRole("alert")).toContainText("confirm the save", {
+    timeout: 15000,
+  });
+  await expect(editor.getByRole("button", { name: "Cancel" })).toBeEnabled();
+  await expect(editor.getByLabel("Zone name")).toHaveValue("Doorway");
+  await save.click();
+  await expect(page.locator(".zone-list")).toContainText("Doorway");
+  expect(writes).toBe(2);
   expect(errors).toEqual([]);
 });
 

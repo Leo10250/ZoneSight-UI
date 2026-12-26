@@ -60,6 +60,8 @@ function Workspace({
       {!locked && page === "live" && (
         <Live
           name={camera.name}
+          cameraRecording={camera.recording}
+          refresh={refresh}
           store={store}
           editing={!!editing}
           edit={setEditing}
@@ -105,12 +107,16 @@ function SignIn({
     const password = new FormData(event.currentTarget).get("password");
     const { request } = createClient(base);
     try {
+      const signal = AbortSignal.timeout(10000);
       await request("/session", {
         method: "POST",
+        signal,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password }),
       });
-      const status = readSession(await (await request("/session")).json());
+      const status = readSession(
+        await (await request("/session", { signal })).json(),
+      );
       if (status.authenticated) done(status);
       else
         setError(

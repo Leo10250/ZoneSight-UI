@@ -20,7 +20,9 @@ export function useZones(locked = false) {
   useEffect(() => {
     if (locked || data) return;
     const abort = new AbortController();
-    request("/zones", { signal: abort.signal })
+    request("/zones", {
+      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(10000)]),
+    })
       .then(readZones)
       .then((result) => {
         if (!abort.signal.aborted) {
@@ -42,9 +44,11 @@ export function useZones(locked = false) {
   async function save(next: Zone[]) {
     if (!data || saving) return false;
     setSaving(true);
+    const signal = AbortSignal.timeout(10000);
     try {
       const result = await request("/zones", {
         method: "PUT",
+        signal,
         body: JSON.stringify(next),
         headers: {
           "Content-Type": "application/json",
@@ -56,7 +60,11 @@ export function useZones(locked = false) {
       return true;
     } catch (err) {
       setConflict(err instanceof ApiError && err.status === 412);
-      setError(errorMessage(err));
+      setError(
+        signal.aborted
+          ? "The server took too long to confirm the save. Your draft is still here. Retry to check for changes."
+          : errorMessage(err),
+      );
       return false;
     } finally {
       setSaving(false);

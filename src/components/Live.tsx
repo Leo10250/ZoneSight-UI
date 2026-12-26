@@ -158,12 +158,16 @@ export default function Offline({
 export function Live({
   store,
   name,
+  cameraRecording,
+  refresh,
   control,
   editing,
   edit,
 }: {
   store: ReturnType<typeof useZones>;
   name: string;
+  cameraRecording: boolean;
+  refresh: () => void;
   control: ReactNode;
   editing: boolean;
   edit: (size: [number, number]) => void;
@@ -196,7 +200,9 @@ export function Live({
     (z) =>
       z.capacity !== null && (metrics?.occupancy?.[z.id] ?? 0) > z.capacity,
   );
-  const recording = metrics?.recording_since != null;
+  const recording = metrics
+    ? metrics.recording_since !== null
+    : cameraRecording;
   const [savingClip, setSavingClip] = useState(false);
   const [clipError, setClipError] = useState("");
   async function toggleRecording() {
@@ -205,11 +211,13 @@ export function Live({
     try {
       await request(recording ? "/recordings/stop" : "/recordings/start", {
         method: "POST",
+        signal: AbortSignal.timeout(10000),
       });
     } catch (e) {
       setClipError(errorMessage(e));
     } finally {
       setSavingClip(false);
+      refresh();
     }
   }
   useEffect(() => {
