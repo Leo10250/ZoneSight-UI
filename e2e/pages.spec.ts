@@ -48,7 +48,34 @@ test("hosted sign-in sends no password and directs approval to the named API", a
   await expect(page.getByText("Start camera")).toBeVisible();
 });
 
-test("camera controls render when storage is disabled", async ({ page }) => {
+test("the selected theme overrides the system across reloads and Pages views", async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("./");
+  const root = page.locator("html");
+  await expect(root).toHaveCSS("background-color", "rgb(20, 22, 24)");
+  await page.getByRole("button", { name: "Use light theme" }).click();
+  await expect(root).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(root).toHaveCSS("color", "rgb(25, 27, 31)");
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Use dark theme" }),
+  ).toBeVisible();
+  await expect(root).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await page.getByRole("link", { name: "Connect server", exact: true }).click();
+  await expect(page.getByLabel("API address")).toHaveCSS(
+    "background-color",
+    "rgb(255, 255, 255)",
+  );
+  await page.getByRole("button", { name: "Use dark theme" }).click();
+  await expect(root).toHaveCSS("background-color", "rgb(20, 22, 24)");
+  await expect(root).toHaveCSS("color", "rgb(244, 245, 246)");
+});
+
+test("theme and camera controls work when storage is disabled", async ({
+  page,
+}) => {
   await page.addInitScript(() =>
     Object.defineProperty(window, "localStorage", {
       get() {
@@ -62,6 +89,10 @@ test("camera controls render when storage is disabled", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Use light theme" }),
   ).toBeVisible();
+  await expect(page.locator("html")).toHaveCSS(
+    "background-color",
+    "rgb(20, 22, 24)",
+  );
   await expect(page.getByText("Start camera")).toBeVisible();
 });
 

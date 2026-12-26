@@ -1,18 +1,18 @@
-import { useState, useEffect, type ReactNode } from "react";
+import { useLayoutEffect, useState, type ReactNode } from "react";
 import { Moon, Sun } from "lucide-react";
 
 function Appearance() {
   const [dark, setDark] = useState(() => {
     try {
       const theme = localStorage.getItem("theme");
-      if (theme) return theme === "dark";
+      if (theme === "dark" || theme === "light") return theme === "dark";
     } catch {
       // Browser storage can be disabled. The in-memory control still works.
     }
     return window.matchMedia("(prefers-color-scheme: dark)").matches;
   });
-  useEffect(() => {
-    document.documentElement.style.colorScheme = dark ? "dark" : "light";
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
   }, [dark]);
   const label = dark ? "Use light theme" : "Use dark theme";
   return (
