@@ -1,69 +1,79 @@
-import type { Zone } from "../types/zone";
+import type { Point, Zone } from "../types/zone";
 
-function labelPos(points: [number, number][], w: number, h: number): [number, number] {
-  if (points.length === 0) return [8, 14]; // fallback top-left
-  if (points.length < 3) {
-    // average of points if we don't have a full polygon yet
-    const [sx, sy] = points.reduce<[number, number]>(
-      (acc, [x, y]) => [acc[0] + x, acc[1] + y],
-      [0, 0]
-    );
-    return [(sx / points.length) * w, (sy / points.length) * h];
-  }
-  // polygon centroid (simple area-weighted)
-  let a = 0, cx = 0, cy = 0;
-  for (let i = 0; i < points.length; i++) {
-    const [x1, y1] = points[i];
-    const [x2, y2] = points[(i + 1) % points.length];
-    const cross = x1 * y2 - x2 * y1;
-    a += cross;
-    cx += (x1 + x2) * cross;
-    cy += (y1 + y2) * cross;
-  }
-  a = a * 0.5 || 1; // avoid 0
-  return [(cx / (6 * a)) * w, (cy / (6 * a)) * h];
+function labelPoint(points: Point[]) {
+  const sum = points.reduce<Point>(([x, y], p) => [x + p[0], y + p[1]], [0, 0]);
+  return sum.map((x) => Math.min(90, Math.max(10, (100 * x) / points.length)));
+}
+
+function Line({ zone }: { zone: Zone }) {
+  const [[a, b], [c, d]] = zone.points;
+  const angle = (Math.atan2(d - b, c - a) * 180) / Math.PI;
+  return (
+    <g stroke={zone.color} strokeWidth={2} fill="none">
+      <line
+        x1={100 * a}
+        y1={100 * b}
+        x2={100 * c}
+        y2={100 * d}
+        vectorEffect="non-scaling-stroke"
+      />
+      <path
+        d="M0 -3V4M-1.8 2L0 4L1.8 2"
+        transform={`translate(${50 * (a + c)} ${50 * (b + d)}) rotate(${angle})`}
+        vectorEffect="non-scaling-stroke"
+      />
+    </g>
+  );
 }
 
 export default function ZonesOverlay({
   zones,
-  width,
-  height,
+  active,
 }: {
   zones: Zone[];
-  width: number;
-  height: number;
+  active?: string;
 }) {
   return (
-    <svg
-      width={width}
-      height={height}
-      style={{ position: "absolute", left: 0, top: 0, pointerEvents: "none" }}
-    >
-      {zones.map((z) => {
-        const pts = z.points;
-        // If zone has no points yet, skip polygon; still show a label so users know it exists
-        const svgPoints =
-          pts.length > 0
-            ? pts.map(([x, y]) => `${x * width},${y * height}`).join(" ")
-            : "";
-        const [lx, ly] = labelPos(pts, width, height);
-
-        return (
-          <g key={z.id}>
-            {pts.length > 0 && (
-              <polygon
-                points={svgPoints}
-                fill="rgba(255,165,0,0.15)"
-                stroke="orange"
-                strokeWidth={2}
-              />
-            )}
-            <text x={lx} y={ly - 6} fill="orange" fontSize="12">
+    <div className="overlay" aria-hidden>
+      <svg
+        width="100%"
+        height="100%"
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+      >
+        {zones.map((z) =>
+          z.kind === "line" && z.points.length === 2 ? (
+            <Line key={z.id} zone={z} />
+          ) : (
+            <polygon
+              key={z.id}
+              points={z.points
+                .map(([x, y]) => [x * 100, y * 100].join(","))
+                .join(" ")}
+              stroke={z.color}
+              strokeWidth={active === z.id ? 2.5 : 1.75}
+              vectorEffect="non-scaling-stroke"
+              fill={z.color}
+              fillOpacity={active === z.id ? 0.19 : 0.085}
+              strokeLinejoin="round"
+            />
+          ),
+        )}
+      </svg>
+      {zones
+        .filter((z) => z.points.length >= 3)
+        .map((z) => {
+          const [x, y] = labelPoint(z.points);
+          return (
+            <span
+              className="zone-label"
+              key={z.id}
+              style={{ left: x + "%", top: y + "%", borderLeftColor: z.color }}
+            >
               {z.name}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+            </span>
+          );
+        })}
+    </div>
   );
 }

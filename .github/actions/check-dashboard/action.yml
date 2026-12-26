@@ -1,0 +1,26 @@
+name: Test the ZoneSight dashboard and API together
+description: Runs the actual browser and HTTP/WebSocket routes with a temporary synthetic camera.
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+      with:
+        python-version: '3.11'
+        cache: pip
+        cache-dependency-path: ZoneSight-API/requirements-test.txt
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: ZoneSight-UI/package-lock.json
+    - shell: bash
+      run: |
+        echo "API $(git -C ZoneSight-API rev-parse HEAD)"
+        echo "UI  $(git -C ZoneSight-UI rev-parse HEAD)"
+        python -m pip install -r ZoneSight-API/requirements-test.txt
+    - shell: bash
+      working-directory: ZoneSight-UI
+      run: |
+        npm ci
+        npx playwright install --with-deps chromium
+        npm run test:contract
