@@ -111,7 +111,7 @@
 }
 .bar-wrap i {
   width: 68%;
-  background: light-dark(#376baa, #85b4ef);
+  background: var(--chart-bar);
   border-radius: 2px 2px 0 0;
   max-width: 72px;
 }

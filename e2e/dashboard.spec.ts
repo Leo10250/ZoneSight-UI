@@ -473,6 +473,7 @@ test("new server layouts refresh without overwriting an active draft", async ({
 });
 
 test("shows analytics and exports the selected period", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
   const { errors } = await intercept(page);
   const total = {
     ts: fixture.ts,
@@ -500,6 +501,11 @@ test("shows analytics and exports the selected period", async ({ page }) => {
   );
   await page.getByRole("link", { name: "Analytics" }).click();
   await expect(page.locator(".summary")).toContainText("6.5s");
+  const bar = page.locator(".bar-wrap .bar");
+  await expect(bar).toHaveCSS("background-color", "rgb(55, 107, 170)");
+  await page.getByRole("button", { name: "Use dark theme" }).click();
+  await expect(bar).toHaveCSS("background-color", "rgb(133, 180, 239)");
+  await expect(page.locator("html")).toHaveCSS("color", "rgb(244, 245, 246)");
   await page
     .getByRole("combobox", { name: "Chart measure" })
     .selectOption("cross_in");
